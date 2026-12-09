@@ -44,10 +44,14 @@ Fusion loads the add-in from that folder, so keep it in place. Developed and tes
 
 ## Use
 
+The add-in adds this button to the toolbar of the Design workspace:
+
+![Fusion toolbar, Solid tab, Poly Shards button marked in the Create group](docs/toolbar.png)
+
 <img src="docs/dialog.png" alt="Poly Shards dialog" width="300" align="right">
 
 1. Insert an SVG into a sketch and finish the sketch.
-2. Open **Solid > Create > Poly Shards**.
+2. Click <img src="PolyShards/resources/64x64.png" alt="Poly Shards icon" width="20" align="top"> **Poly Shards** in the **Solid** tab, group **Create**.
 3. Window-select the whole logo. Holes inside letters are skipped automatically.
 4. Click **From selection** to get a matching shard size.
 5. Play with **Variation** until you like the cuts.

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.vscode/
+.env
+# last used dialog values
+PolyShards/settings.json

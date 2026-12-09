@@ -1,0 +1,13 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "addin",
+	"id": "6f0c2a3e-52f4-4f0e-9a7b-3d6c1b8e4a51",
+	"author": "itCarl",
+	"description": {
+		"": "Splits logos and letters into low-poly shards with even gaps, optionally as hollow LED chambers."
+	},
+	"version": "0.1.0-dev",
+	"runOnStartup": true,
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}

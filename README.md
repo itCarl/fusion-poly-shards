@@ -36,7 +36,7 @@ This is what Fusion creates from the tree: closed front, hollow back.
 
 ## Install
 
-1. Download this repository (**Code > Download ZIP**) and unpack it, or clone it.
+1. Download the ZIP file from the [latest release](https://github.com/itCarl/fusion-poly-shards/releases/latest) and unpack it.
 2. In Fusion open **Utilities > Add-Ins**, click **+** and choose the `PolyShards` folder.
 3. Run **PolyShards**. It starts with Fusion from then on.
 

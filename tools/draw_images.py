@@ -148,9 +148,9 @@ def write_motif(name, parts):
 
 
 def patterns():
-    c = Canvas(1400, 520)
+    c = Canvas(1860, 520)
     outer, holes, stops = MOTIFS['heart'][0]
-    for i, (pattern, label) in enumerate((('shards', 'Shards'), ('slant', 'Slant'), ('burst', 'Burst'))):
+    for i, (pattern, label) in enumerate((('shards', 'Shards'), ('slant', 'Slant'), ('burst', 'Burst'), ('shatter', 'Shatter'))):
         cx = 240+460*i
         cfg = sl.Settings(pattern=pattern, size=78, gap=5, min_width=18, tries=12, seed=2, center=(cx, 290), reach=200, growth=.6)
         c.add([move((outer, holes), cx, 290)], cfg, lambda x, y: mix(stops, 1-y))

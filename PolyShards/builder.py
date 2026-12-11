@@ -551,7 +551,8 @@ def _assign_tools(bodies, items, gap, depth):
 
 def cut_hint(items, cfg):
     """Warning when shapes stay uncut because the minimum width does not fit the strokes."""
-    uncut = [it for it in items if not it.cuts and sl.region_area(it.region) > 1.45*cfg.size*cfg.size]
+    uncut = [it for it in items if not it.cuts and not it.whole
+             and sl.region_area(it.region) > .8*sl._target(cfg, it.region)**2]
     if not uncut:
         return ''
     stroke = min(sl.inscribed_diameter(it.region) for it in uncut)

@@ -24,8 +24,8 @@ DEFAULTS = {
     'pattern': 'Shards (irregular)', 'size': '36 mm', 'min_width': '11 mm', 'gap': '2 mm', 'irregularity': 50, 'seed': 1, 'tries': 3, 'unique': True,
     'angle_a': '62 deg', 'angle_b': '-35 deg', 'growth': 50, 'skip_counters': True, 'preview': True,
     'output': builder.CHAMBER, 'height': '15 mm', 'wall': '1.6 mm', 'front': '1 mm', 'open': 'Back',
-    'board': builder.NO_BOARD, 'board_shape': builder.RECTANGLE, 'margin': '10 mm', 'radius': '8 mm', 'thickness': '7 mm', 'pocket': '1.5 mm', 'clearance': '0.2 mm',
-    'hole': '6 mm', 'piece_width': '10.5 mm', 'piece_length': '17 mm', 'recess': '1 mm', 'channel_width': '4 mm', 'channel_depth': '3 mm',
+    'board': builder.NO_BOARD, 'board_shape': builder.RECTANGLE, 'margin': '10 mm', 'radius': '8 mm', 'thickness': '5 mm', 'pocket': '1 mm', 'clearance': '0.2 mm',
+    'hole': '6 mm', 'piece_width': '10.5 mm', 'piece_length': '17 mm', 'recess': '1 mm', 'channel_width': '4 mm', 'channel_depth': '2.5 mm',
 }
 BOARD_KEYS = ('margin', 'radius', 'thickness', 'pocket', 'clearance', 'hole', 'piece_width', 'piece_length', 'recess',
               'channel_width', 'channel_depth')

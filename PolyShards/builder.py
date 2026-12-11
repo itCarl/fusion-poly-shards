@@ -32,15 +32,15 @@ class BoardSettings:
     shape: str = 'Rounded rectangle'
     margin: str = '10 mm'
     radius: str = '8 mm'
-    thickness: str = '7 mm'
-    pocket: str = '1.5 mm'
+    thickness: str = '5 mm'
+    pocket: str = '1 mm'
     clearance: str = '0.2 mm'
     hole: str = '6 mm'
     piece_width: str = '10.5 mm'
     piece_length: str = '17 mm'
     recess: str = '1 mm'
     channel_width: str = '4 mm'
-    channel_depth: str = '3 mm'
+    channel_depth: str = '2.5 mm'
 
 
 @dataclass

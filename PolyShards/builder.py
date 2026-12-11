@@ -283,27 +283,73 @@ def _build_group(items, cfg, bs, parametric, warnings, offset):
             for i, tool in cutting:
                 comp.bRepBodies.add(tool, base)
             base.finishEdit()
-            tools = {i: b for (i, _), b in zip(cutting, list(base.bodies))}
+            added = list(base.bodies)
         else:
-            tools = {i: comp.bRepBodies.add(tool) for i, tool in cutting}
+            before = {b.entityToken for b in comp.bRepBodies}
+            for i, tool in cutting:
+                comp.bRepBodies.add(tool)
+            added = [b for b in comp.bRepBodies if b.entityToken not in before]
+        # Fusion may split, merge or reorder the gap bodies, so match them by position
+        tools = _assign_tools(added, items, cfg.gap, (z0+z1)/2)
+    tool_tokens = {b.entityToken for bodies in tools.values() for b in bodies}
+    shared = {t for t in tool_tokens if sum(any(b.entityToken == t for b in bodies) for bodies in tools.values()) > 1}
+    leftovers = [b for b in (added if cutting else []) if b.entityToken not in tool_tokens]
 
     shards = []
     for i, (it, target) in enumerate(zip(items, targets)):
         parts = [target]
-        if i in tools:
-            ci = feats.combineFeatures.createInput(target, _collection([tools[i]]))
+        if it.cuts and not tools.get(i):
+            warnings.append('Shape %d: its cuts could not be applied.' % (i+1+offset))
+        if tools.get(i):
+            ci = feats.combineFeatures.createInput(target, _collection(tools[i]))
             ci.operation = ops.CutFeatureOperation
+            ci.isKeepToolBodies = any(b.entityToken in shared for b in tools[i])
             cf = feats.combineFeatures.add(ci)
-            parts = list(cf.bodies) if parametric else [b for b in comp.bRepBodies if b.isSolid and _belongs(b, it)]
+            found = list(cf.bodies) if parametric else [b for b in comp.bRepBodies if b.isSolid and _belongs(b, it)]
+            parts = [b for b in found if b.entityToken not in tool_tokens]
         if len(parts) != len(it.shards):
             warnings.append('Shape %d: expected %d shards, got %d.' % (i+1+offset, len(it.shards), len(parts)))
         for k, b in enumerate(parts):
             b.name = 'Shard %02d-%02d' % (i+1+offset, k+1)
         shards += parts
 
+    # gap bodies used by several shapes were kept; remove them and any unmatched ones
+    for b in [b for b in comp.bRepBodies if b.entityToken in shared] + leftovers:
+        if parametric:
+            feats.removeFeatures.add(b)
+        else:
+            b.deleteMe()
+
     if bs.output == CHAMBER:
         _hollow(comp, frame, shards, bs, back if bs.open_back else -back, warnings)
     return len(shards)
+
+
+def _assign_tools(bodies, items, gap, depth):
+    """Gap bodies per item index: a body belongs to every item whose strip centre lies inside it."""
+    inside = adsk.fusion.PointContainment.PointInsidePointContainment
+    tools = {}
+    for i, it in enumerate(items):
+        for c in it.cuts:
+            pts = strip_corners(c, gap)
+            p = it.frame.to3d(sum(q[0] for q in pts)/4, sum(q[1] for q in pts)/4, depth)
+            for b in bodies:
+                if b.pointContainment(p) == inside and not any(b is x for x in tools.get(i, [])):
+                    tools.setdefault(i, []).append(b)
+    return tools
+
+
+def cut_hint(items, cfg):
+    """Warning when shapes stay uncut because the minimum width does not fit the strokes."""
+    uncut = [it for it in items if not it.cuts and sl.region_area(it.region) > 1.45*cfg.size*cfg.size]
+    if not uncut:
+        return ''
+    stroke = min(sl.inscribed_diameter(it.region) for it in uncut)
+    need = cfg.min_width + cfg.gap
+    if need < stroke:
+        return '%d shapes stay uncut. Try a smaller shard size.' % len(uncut)
+    return ('%d shapes stay uncut: minimum width plus gap (%.0f mm) is wider than the strokes (about %.0f mm). '
+            'Lower Minimum shard width or Gap.' % (len(uncut), need*10, stroke*10))
 
 
 def _belongs(body, it):

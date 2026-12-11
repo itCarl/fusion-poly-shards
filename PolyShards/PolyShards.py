@@ -245,8 +245,10 @@ def describe(items, cfg, bs):
     room = min(sl.inscribed_diameter(r) for it in items for r in it.shards) - cfg.gap
     if bs.output == builder.CHAMBER:
         room -= 2*builder.to_cm(bs.wall)
-    return '%d shapes, %d shards.<br>Tightest shard has room for about %.0f mm diameter.' % (
+    text = '%d shapes, %d shards.<br>Tightest shard has room for about %.0f mm diameter.' % (
         len(items), sum(len(it.shards) for it in items), max(0, room*10))
+    hint = builder.cut_hint(items, cfg)
+    return text + ('<br><b>%s</b>' % hint if hint else '')
 
 
 def preview(args):
@@ -286,6 +288,9 @@ def execute(args):
     try:
         items = layout_for(inputs, cfg, bs)
         count, warnings = builder.build(items, cfg, bs)
+        hint = builder.cut_hint(items, cfg)
+        if hint:
+            warnings.append(hint)
     except Exception:
         args.executeFailed = True
         args.executeFailedMessage = 'Poly Shards: %s' % report('build')

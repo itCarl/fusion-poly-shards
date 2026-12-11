@@ -18,16 +18,16 @@ NOTCH = 295.0       # interior angle of deep notches (waist of a B)
 
 @dataclass
 class Settings:
-    pattern: str = 'shards'      # shards | slant | burst
+    pattern: str = 'shards'      # shards | slant | burst | shatter
     size: float = 80.0           # typical shard edge length
     min_width: float = 25.0      # smallest allowed short side of a shard
     gap: float = 4.0
     irregularity: float = 0.5    # 0..1
     angle_a: float = 62.0        # slant: main direction, degrees
     angle_b: float = -35.0       # slant: second direction, degrees
-    center: tuple = (0.0, 0.0)   # burst centre
-    growth: float = 0.5          # burst: 0 = same size everywhere, 1 = strong growth outwards
-    reach: float = 1000.0        # burst: distance at which the full size is reached
+    center: tuple = (0.0, 0.0)   # burst and shatter centre
+    growth: float = 0.5          # burst, shatter: 0 = same size everywhere, 1 = strong growth outwards
+    reach: float = 1000.0        # burst, shatter: distance at which the full size is reached
     seed: int = 1
     tries: int = 4
     unique: bool = True          # same letters: True = different cuts each time, False = identical cuts
@@ -274,8 +274,88 @@ def _near(a, b):
     return min(d, 180-d)
 
 
+def _side_at(cfg, dist):
+    """Target shard side at a distance from the burst/shatter centre."""
+    f = min(1, dist/max(cfg.reach, 1e-9))
+    return cfg.size*(1 - (.5 if cfg.pattern == 'burst' else .7)*cfg.growth*(1-f))
+
+
+_web_cache = {}
+
+
+def _web(cfg):
+    """Shatter: irregular spider web around the centre as (ray angles, ring radii per ray).
+
+    Rays leave the centre at uneven angles; rings sit wider apart further out and wobble per ray,
+    so ring chords and ray pieces form the cracks of a shattered pane."""
+    key = (cfg.seed, cfg.size, cfg.growth, cfg.reach, cfg.irregularity, cfg.center)
+    if key not in _web_cache:
+        rng = random.Random('web/%s' % cfg.seed)
+        jitter = .2 + .8*cfg.irregularity
+        n = max(7, min(28, round(2*math.pi*cfg.reach*.45/max(cfg.size, 1e-9))))
+        base = rng.random()*2*math.pi
+        angles = sorted(base + 2*math.pi*(k + (rng.random()-.5)*.6*jitter)/n for k in range(n))
+        radii, r = [], 0.0
+        while r < cfg.reach*1.3 + cfg.size:
+            r += _side_at(cfg, r)*(1 + (rng.random()-.5)*.5*jitter)
+            radii.append(r)
+        rings = [[r*(1 + (rng.random()-.5)*.35*jitter) for _ in angles] for r in radii]
+        _web_cache.clear()
+        _web_cache[key] = (angles, rings)
+    return _web_cache[key]
+
+
+def _web_point(cfg, angle, r):
+    return cfg.center[0] + r*math.cos(angle), cfg.center[1] + r*math.sin(angle)
+
+
+def _web_segments(cfg, x, y):
+    """Web segments near (x, y): ray pieces and ring chords of the sector around the point."""
+    angles, rings = _web(cfg)
+    n = len(angles)
+    a = math.atan2(y-cfg.center[1], x-cfg.center[0])
+    j = min(range(n), key=lambda k: (a - angles[k]) % (2*math.pi))   # ray just before the point
+    dist = math.hypot(x-cfg.center[0], y-cfg.center[1])
+    i = sum(1 for ring in rings if min(ring[j], ring[(j+1) % n]) < dist)
+    out = []
+    for ri in range(max(0, i-1), min(len(rings), i+2)):
+        for k in (j-1, j, j+1):
+            k0, k1 = k % n, (k+1) % n
+            out.append((_web_point(cfg, angles[k0], rings[ri][k0]), _web_point(cfg, angles[k1], rings[ri][k1])))
+    for k in (j, (j+1) % n):
+        prev = 0.0
+        for ri in range(0, min(len(rings), i+2)):
+            if ri >= i-1:
+                out.append((_web_point(cfg, angles[k], prev), _web_point(cfg, angles[k], rings[ri][k])))
+            prev = rings[ri][k]
+    return out
+
+
+def _shatter_style(cfg, ux, uy, x, y):
+    """High when the cut lies on a crack of the web, low otherwise."""
+    side = _side_at(cfg, math.hypot(x-cfg.center[0], y-cfg.center[1]))
+    best = 0.0
+    for (x1, y1), (x2, y2) in _web_segments(cfg, x, y):
+        dx, dy = x2-x1, y2-y1
+        length = math.hypot(dx, dy)
+        if length < 1e-9:
+            continue
+        sx, sy = dx/length, dy/length
+        along = abs(ux*sx + uy*sy)
+        if along < .97:     # more than about 14 degrees off
+            continue
+        t = (x-x1)*sx + (y-y1)*sy
+        if t < -.3*side or t > length + .3*side:
+            continue
+        off = abs((x-x1)*sy - (y-y1)*sx)
+        best = max(best, (along-.97)/.03*max(0, 1-off/(.3*side)))
+    return 3.0*best - 1.2*(1-best)
+
+
 def _style(cfg, ux, uy, x, y):
     d = math.degrees(math.atan2(uy, ux)) % 180
+    if cfg.pattern == 'shatter':
+        return _shatter_style(cfg, ux, uy, x, y)
     square = .5 if min(_near(d, 0), _near(d, 90)) < 9 else 0
     if cfg.pattern == 'slant':
         return 1.5*max(0, 1-_near(d, cfg.angle_a)/24) + 1.1*max(0, 1-_near(d, cfg.angle_b)/24)
@@ -286,13 +366,11 @@ def _style(cfg, ux, uy, x, y):
 
 
 def _target(cfg, rings):
-    side = cfg.size
-    if cfg.pattern == 'burst':
+    if cfg.pattern in ('burst', 'shatter'):
         r = rings[0]
         x, y = sum(p[0] for p in r)/len(r), sum(p[1] for p in r)/len(r)
-        f = min(1, math.hypot(x-cfg.center[0], y-cfg.center[1])/max(cfg.reach, 1e-9))
-        side *= 1 - .5*cfg.growth*(1-f)
-    return side
+        return _side_at(cfg, math.hypot(x-cfg.center[0], y-cfg.center[1]))
+    return cfg.size
 
 
 def _extension(gap, angles):

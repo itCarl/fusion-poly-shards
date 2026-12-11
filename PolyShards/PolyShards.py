@@ -16,7 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_FILE = os.path.join(HERE, 'settings.json')
 with open(os.path.join(HERE, 'PolyShards.manifest'), encoding='utf-8') as _f:
     VERSION = json.load(_f)['version']
-PATTERNS = {'Shards (irregular)': 'shards', 'Slant (two directions)': 'slant', 'Burst (from a point)': 'burst'}
+PATTERNS = {'Shards (irregular)': 'shards', 'Slant (two directions)': 'slant', 'Burst (from a point)': 'burst',
+            'Shatter (spider web)': 'shatter'}
 
 DEFAULTS = {
     'pattern': 'Shards (irregular)', 'size': '36 mm', 'min_width': '12 mm', 'gap': '2 mm', 'irregularity': 50, 'seed': 1, 'tries': 3, 'unique': True,
@@ -109,11 +110,11 @@ def created(args):
     slider(t1, 'tries', 'Quality', 1, 12, 'Layouts tried per shape; the best one wins. Higher = nicer but slower.')
     value(t1, 'angle_a', 'Main direction', 'Slant pattern: main cut direction.', 'deg')
     value(t1, 'angle_b', 'Second direction', 'Slant pattern: second cut direction.', 'deg')
-    c = t1.addSelectionInput('center', 'Burst centre', 'Point the cuts radiate from. Empty = middle of the selection')
+    c = t1.addSelectionInput('center', 'Centre', 'Burst and Shatter: point the cuts radiate from. Empty = middle of the selection')
     for f in ('SketchPoints', 'Vertices', 'ConstructionPoints'):
         c.addSelectionFilter(f)
     c.setSelectionLimits(0, 1)
-    slider(t1, 'growth', 'Burst growth %', 0, 100, 'How much smaller the shards are near the burst centre.')
+    slider(t1, 'growth', 'Growth %', 0, 100, 'Burst and Shatter: how much smaller the shards are near the centre.')
     check(t1, 'skip_counters', 'Skip letter holes',
           'Ignores selected profiles that are holes of other selected profiles (inside of O, B, R), so you can window-select a logo.')
     check(t1, 'preview', 'Live preview', 'Shows the cuts while you change values.')
@@ -156,7 +157,7 @@ def show_inputs(inputs):
     for key in ('angle_a', 'angle_b'):
         get(inputs, key).isVisible = pattern == 'slant'
     for key in ('center', 'growth'):
-        get(inputs, key).isVisible = pattern == 'burst'
+        get(inputs, key).isVisible = pattern in ('burst', 'shatter')
     get(inputs, 'height').isVisible = output != builder.LINES
     for key in ('wall', 'front', 'open'):
         get(inputs, key).isVisible = hollow
@@ -227,11 +228,11 @@ def validate(args):
 def layout_for(inputs, cfg, bs):
     """Computed items; cached so that Create uses exactly the previewed layout."""
     shapes = selected(inputs)
-    center = selected(inputs, 'center') if cfg.pattern == 'burst' else []
+    center = selected(inputs, 'center') if cfg.pattern in ('burst', 'shatter') else []
     key = (repr(cfg), bs.skip_counters, tuple(e.entityToken for e in shapes), tuple(e.entityToken for e in center))
     if cache['key'] != key:
         items = builder.read_items(shapes, bs.skip_counters)
-        if cfg.pattern == 'burst':
+        if cfg.pattern in ('burst', 'shatter'):
             point = None
             if center:
                 point = center[0].worldGeometry if adsk.fusion.SketchPoint.cast(center[0]) else center[0].geometry

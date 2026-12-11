@@ -69,7 +69,7 @@ def check():
     assert all(Polygon(*letter).is_valid for letter in letters), 'broken test shape'
     regions = [sl.make_region(*letter) for letter in letters]
     total = 0
-    for pattern in ('shards', 'slant', 'burst'):
+    for pattern in ('shards', 'slant', 'burst', 'shatter'):
         for seed in (1, 2, 3):
             for size, gap in ((80, 4), (55, 3), (110, 8)):
                 for unique in (True, False):

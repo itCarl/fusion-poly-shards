@@ -6,7 +6,7 @@
 	"description": {
 		"": "Splits logos and letters into low-poly shards with even gaps, optionally as hollow LED chambers."
 	},
-	"version": "0.1.1-dev",
+	"version": "0.2.0",
 	"runOnStartup": true,
 	"supportedOS": "windows|mac",
 	"editEnabled": true

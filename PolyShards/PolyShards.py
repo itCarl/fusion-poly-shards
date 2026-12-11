@@ -7,6 +7,7 @@ import traceback
 import adsk.core
 import adsk.fusion
 
+from . import board_layout
 from . import builder
 from . import shard_layout as sl
 
@@ -22,8 +23,12 @@ PATTERNS = {'Shards (irregular)': 'shards', 'Slant (two directions)': 'slant', '
 DEFAULTS = {
     'pattern': 'Shards (irregular)', 'size': '36 mm', 'min_width': '12 mm', 'gap': '2 mm', 'irregularity': 50, 'seed': 1, 'tries': 3, 'unique': True,
     'angle_a': '62 deg', 'angle_b': '-35 deg', 'growth': 50, 'skip_counters': True, 'preview': True,
-    'output': builder.CHAMBER, 'height': '25 mm', 'wall': '1.6 mm', 'front': '1 mm', 'open': 'Back',
+    'output': builder.CHAMBER, 'height': '15 mm', 'wall': '1.6 mm', 'front': '1 mm', 'open': 'Back',
+    'board': builder.NO_BOARD, 'board_shape': builder.RECTANGLE, 'margin': '10 mm', 'radius': '8 mm', 'thickness': '7 mm', 'pocket': '1.5 mm', 'clearance': '0.2 mm',
+    'hole': '6 mm', 'piece_width': '10.5 mm', 'piece_length': '17 mm', 'recess': '1 mm', 'channel_depth': '3 mm',
 }
+BOARD_KEYS = ('margin', 'radius', 'thickness', 'pocket', 'clearance', 'hole', 'piece_width', 'piece_length', 'recess',
+              'channel_depth')
 
 app = adsk.core.Application.get()
 handlers = []       # command definition handlers, live as long as the add-in
@@ -127,6 +132,24 @@ def created(args):
     value(t2, 'front', 'Front thickness', 'Closed side of the chamber, the diffuser.')
     dropdown(t2, 'open', 'Open side', ('Back', 'Front')).tooltip = 'Back = the sketch plane, or the side opposite to a selected face.'
 
+    t3 = inputs.addTabCommandInput('tabBoard', 'Base board').children
+    dropdown(t3, 'board', 'Base board', (builder.NO_BOARD, builder.PRINTED_BOARD, builder.WOOD_BOARD)).tooltip = (
+        'Board behind the shards: pockets in the front to glue the shards in, an LED hole per shard, recesses for the strip '
+        'pieces and wire channels in the back so it hangs flush on the wall. Wood: saves a 1:1 paper template instead.')
+    dropdown(t3, 'board_shape', 'Shape', (builder.RECTANGLE, builder.OUTLINE)).tooltip = (
+        'Rounded rectangle around everything, or a board that follows the outline of the shapes at the margin distance.')
+    value(t3, 'margin', 'Margin', 'Board edge around the logo.')
+    value(t3, 'radius', 'Corner radius', 'Rounded corners of the board.')
+    value(t3, 'thickness', 'Thickness', '3D-printed board: total thickness.')
+    value(t3, 'pocket', 'Pocket depth', 'Depth of the pockets the shards are glued into.')
+    value(t3, 'clearance', 'Pocket clearance', 'Pockets are this much larger than the shards on every side.')
+    value(t3, 'hole', 'LED hole', 'Square hole through the board for the LED (5050 LED: 5 mm plus a little).')
+    value(t3, 'piece_width', 'Strip piece width', 'One piece of LED strip with one LED sits in a recess in the back. Strip width plus a little.')
+    value(t3, 'piece_length', 'Strip piece length', 'Length of one cut piece (60 LEDs/m: 16.7 mm) plus a little.')
+    value(t3, 'recess', 'Strip recess depth', 'Depth of the strip piece recess in the back.')
+    value(t3, 'channel_depth', 'Channel depth', 'Wire channels in the back run from pads to pads and to the board edge, as wide as the '
+          'strip so the three wires lie side by side. Deep enough for the wires and solder joints.')
+
     show_inputs(inputs)
     on(cmd.inputChanged, adsk.core.InputChangedEventHandler, changed, cmd_handlers)
     on(cmd.validateInputs, adsk.core.ValidateInputsEventHandler, validate, cmd_handlers)
@@ -142,7 +165,7 @@ def destroyed(args):
 
 def get(inputs, key):
     i = inputs.itemById(key)
-    for tab in ('tabLayout', 'tabBody'):
+    for tab in ('tabLayout', 'tabBody', 'tabBoard'):
         if i:
             break
         t = inputs.itemById(tab)
@@ -161,6 +184,12 @@ def show_inputs(inputs):
     get(inputs, 'height').isVisible = output != builder.LINES
     for key in ('wall', 'front', 'open'):
         get(inputs, key).isVisible = hollow
+    board = get(inputs, 'board').selectedItem.name
+    for key in BOARD_KEYS:
+        get(inputs, key).isVisible = board != builder.NO_BOARD and (key != 'thickness' or board == builder.PRINTED_BOARD)
+    get(inputs, 'board_shape').isVisible = board != builder.NO_BOARD
+    if board != builder.NO_BOARD:
+        get(inputs, 'radius').isVisible = get(inputs, 'board_shape').selectedItem.name == builder.RECTANGLE
 
 
 def selected(inputs, key='shapes'):
@@ -175,7 +204,7 @@ def changed(args):
         if shapes:
             size = builder.suggest_size(builder.read_items(shapes, get(inputs, 'skip_counters').value))
             get(inputs, 'size').expression = '%.0f mm' % max(1, size*10)
-    if args.input.id in ('pattern', 'output'):
+    if args.input.id in ('pattern', 'output', 'board', 'board_shape'):
         show_inputs(inputs)
 
 
@@ -184,7 +213,7 @@ def read_inputs(inputs):
     s = {}
     for key, default in DEFAULTS.items():
         i = get(inputs, key)
-        if key in ('pattern', 'output', 'open'):
+        if key in ('pattern', 'output', 'open', 'board', 'board_shape'):
             s[key] = i.selectedItem.name
         elif key in ('irregularity', 'tries', 'growth'):
             s[key] = i.valueOne
@@ -201,7 +230,8 @@ def read_inputs(inputs):
                       growth=s['growth']/100, seed=s['seed'], tries=s['tries'], unique=s['unique'])
     bs = builder.BodySettings(output=s['output'], height=s['height'], wall=s['wall'], front=s['front'], open_back=s['open'] == 'Back',
                               skip_counters=s['skip_counters'])
-    return s, cfg, bs
+    board = builder.BoardSettings(kind=s['board'], shape=s['board_shape'], **{k: s[k] for k in BOARD_KEYS})
+    return s, cfg, bs, board
 
 
 def validate(args):
@@ -221,6 +251,16 @@ def validate(args):
         return
     if output == builder.CHAMBER:
         if v['wall'] >= v['size']/4 or v['front'] >= height or v['wall'] >= height:
+            return
+    board = get(inputs, 'board').selectedItem.name
+    if board != builder.NO_BOARD:
+        if not all(get(inputs, k).isValidExpression for k in BOARD_KEYS):
+            return
+        if min(get(inputs, k).value for k in BOARD_KEYS if k != 'clearance') <= 0 or get(inputs, 'clearance').value < 0:
+            return
+        if board == builder.PRINTED_BOARD and (output == builder.LINES or
+                                               get(inputs, 'pocket').value + max(get(inputs, 'channel_depth').value, get(inputs, 'recess').value)
+                                               >= get(inputs, 'thickness').value):
             return
     args.areInputsValid = get(inputs, 'shapes').selectionCount > 0
 
@@ -254,7 +294,7 @@ def describe(items, cfg, bs):
 
 def preview(args):
     inputs = args.command.commandInputs
-    s, cfg, bs = read_inputs(inputs)
+    s, cfg, bs, board = read_inputs(inputs)
     args.isValidResult = False
     if not s['preview']:
         return
@@ -285,10 +325,10 @@ def draw(items, gap):
 
 def execute(args):
     inputs = args.command.commandInputs
-    s, cfg, bs = read_inputs(inputs)
+    s, cfg, bs, board = read_inputs(inputs)
     try:
         items = layout_for(inputs, cfg, bs)
-        count, warnings = builder.build(items, cfg, bs)
+        count, warnings, plans = builder.build(items, cfg, bs, board)
         hint = builder.cut_hint(items, cfg)
         if hint:
             warnings.append(hint)
@@ -298,9 +338,28 @@ def execute(args):
         return
     with open(SETTINGS_FILE, 'w', encoding='utf-8') as f:
         json.dump(s, f, indent=1)
+    if board.kind == builder.WOOD_BOARD and plans:
+        save_template(plans, warnings)
     app.log('Poly Shards %s: %d shards. %s' % (VERSION, count, ' '.join(warnings)))
     if warnings:
         app.userInterface.messageBox('%d shards created.\n\n%s' % (count, '\n'.join(warnings)), 'Poly Shards')
+
+
+def save_template(plans, warnings):
+    """Asks where to save the 1:1 paper template(s) of a wood board."""
+    dlg = app.userInterface.createFileDialog()
+    dlg.title = 'Save the 1:1 template for the wood board'
+    dlg.filter = 'SVG (*.svg)'
+    dlg.initialFilename = 'poly-shards-template.svg'
+    if dlg.showSave() != adsk.core.DialogResults.DialogOK:
+        warnings.append('No template saved.')
+        return
+    path = dlg.filename
+    for k, plan in enumerate(plans):
+        name = path if len(plans) == 1 else '%s-%d.svg' % (path[:-4] if path.lower().endswith('.svg') else path, k+1)
+        with open(name, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(board_layout.template_svg(plan, mirror_front=plan['mirror_front']))
+    warnings.append('Template saved: %s. Print it at 100 %% and check the 100 mm bar.' % path)
 
 
 # ---------------------------------------------------------------- add-in

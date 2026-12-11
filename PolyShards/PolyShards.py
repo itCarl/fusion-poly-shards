@@ -21,7 +21,7 @@ PATTERNS = {'Shards (irregular)': 'shards', 'Slant (two directions)': 'slant', '
             'Shatter (spider web)': 'shatter'}
 
 DEFAULTS = {
-    'pattern': 'Shards (irregular)', 'size': '36 mm', 'min_width': '12 mm', 'gap': '2 mm', 'irregularity': 50, 'seed': 1, 'tries': 3, 'unique': True,
+    'pattern': 'Shards (irregular)', 'size': '36 mm', 'min_width': '11 mm', 'gap': '2 mm', 'irregularity': 50, 'seed': 1, 'tries': 3, 'unique': True,
     'angle_a': '62 deg', 'angle_b': '-35 deg', 'growth': 50, 'skip_counters': True, 'preview': True,
     'output': builder.CHAMBER, 'height': '15 mm', 'wall': '1.6 mm', 'front': '1 mm', 'open': 'Back',
     'board': builder.NO_BOARD, 'board_shape': builder.RECTANGLE, 'margin': '10 mm', 'radius': '8 mm', 'thickness': '7 mm', 'pocket': '1.5 mm', 'clearance': '0.2 mm',

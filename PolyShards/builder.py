@@ -39,6 +39,7 @@ class BoardSettings:
     piece_width: str = '10.5 mm'
     piece_length: str = '17 mm'
     recess: str = '1 mm'
+    channel_width: str = '4 mm'
     channel_depth: str = '3 mm'
 
 
@@ -52,6 +53,7 @@ class Item:
     region: list
     shards: list = field(default_factory=list)
     cuts: list = field(default_factory=list)
+    whole: bool = False     # keep as one shard, no cuts
 
 
 class Frame:
@@ -128,6 +130,12 @@ def read_item(entity, tolerance=0.002):
     return Item(native, comp, occ, frame, sl.make_region(outer, [pts for is_outer, pts in flat if not is_outer]))
 
 
+def entity_key(entity):
+    """Token that is the same for a selected profile or face and its native object."""
+    native = getattr(entity, 'nativeObject', None)
+    return (native or entity).entityToken
+
+
 def _group_key(item):
     profile = adsk.fusion.Profile.cast(item.entity)
     return profile.parentSketch.entityToken if profile else item.entity.entityToken
@@ -176,8 +184,12 @@ def compute(items, cfg):
     for it in items:
         groups.setdefault(_group_key(it), []).append(it)
     for g in groups.values():
-        for it, result in zip(g, sl.layout_all([it.region for it in g], cfg)):
+        cut = [it for it in g if not it.whole]
+        for it, result in zip(cut, sl.layout_all([it.region for it in cut], cfg) if cut else []):
             it.shards, it.cuts = result
+        for it in g:
+            if it.whole:
+                it.shards, it.cuts = [it.region], []
 
 
 def strip_corners(cut, gap):
@@ -286,7 +298,7 @@ def _build_group(items, cfg, bs, parametric, warnings, offset, board, plans):
         bodies = list(ext.bodies)
         targets = []
         for it in items:
-            p = frame.to3d(*sl.interior_point(it.shards[0][0]), height/2)
+            p = frame.to3d(*sl.region_point(it.shards[0]), height/2)
             targets.append(next(b for b in bodies if b.pointContainment(p) == adsk.fusion.PointContainment.PointInsidePointContainment))
         z0, z1 = min(0, height), max(0, height)
         back = 1 if height < 0 else -1
@@ -364,7 +376,7 @@ def _plan(items, cfg, bs, board, warnings, offset, back):
     plan, missing = bl.plan_board([(it.region, it.shards, it.cuts) for it in items], cfg.gap, to_cm(board.margin), to_cm(board.radius),
                                   to_cm(board.hole), to_cm(board.piece_width), to_cm(board.piece_length), wall+.02,
                                   to_cm(board.clearance), to_cm(board.pocket), to_cm(board.recess),
-                                  to_cm(board.piece_width), to_cm(board.channel_depth), outline=board.shape == OUTLINE)
+                                  to_cm(board.channel_width), to_cm(board.channel_depth), outline=board.shape == OUTLINE)
     plan['mirror_front'] = back == 1     # seen from the front, x runs the other way
     if missing:
         warnings.append('%d shards have no room for an LED hole of %s (shapes %s). Use a smaller LED hole, '
@@ -424,6 +436,8 @@ def _build_board(comp, plane, frame, shards, plan, board, back, parametric, warn
     cuts += [box(l[0], l[1], l[3], l[2], l[4], r0, r1) for l in plan['leds']]
     cw = plan['channel_width']
     c0, c1 = from_back(plan['channel_depth'])
+    for l in plan['leds']:      # solder pad pockets: full strip width at both ends, as deep as the channels
+        cuts += [box(px, py, plan['pad']+.1, l[2], l[4], c0, c1) for px, py in bl.pad_points(l)]
     for (ax, ay), (bx, by) in plan['channels']:
         length = math.dist((ax, ay), (bx, by))
         if length > 1e-6:

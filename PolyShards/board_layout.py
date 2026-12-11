@@ -236,6 +236,8 @@ def template_svg(plan, scale=10.0, mirror_front=False):
                        % (poly([a, b], fx, fy), plan['channel_width']*scale))
         for led in plan['leds']:
             out.append('<polygon points="%s" fill="#6a6a6a"/>' % poly(rect_corners(*led), fx, fy))
+            for p in pad_points(led):
+                out.append('<polygon points="%s" fill="#f07818"/>' % poly(rect_corners(p[0], p[1], led[2], plan['pad']+.1, led[4]), fx, fy))
             out.append('<polygon points="%s" fill="#000"/>' % poly(rect_corners(led[0], led[1], plan['hole'], plan['hole'], led[4]), fx, fy))
         return '\n'.join(out)
 
@@ -246,8 +248,8 @@ def template_svg(plan, scale=10.0, mirror_front=False):
     font = 'font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="4.5"'
     texts = [
         (top1-3, 'FRONT - grey: shard pockets, %.1f mm deep. Black: LED holes, through.' % (plan['pocket']*scale)),
-        (top2-3, 'BACK (seen from behind) - dark grey: strip piece recesses, %.1f mm deep. Orange: wire channels, %.1f mm deep. '
-         'Black: LED holes, through.' % (plan['recess']*scale, plan['channel_depth']*scale)),
+        (top2-3, 'BACK (seen from behind) - dark grey: strip piece recesses, %.1f mm deep. Orange: wire channels and solder pad '
+         'pockets, %.1f mm deep. Black: LED holes, through.' % (plan['recess']*scale, plan['channel_depth']*scale)),
     ]
     for y, t in texts:
         parts.append('<text x="%.1f" y="%.1f" %s>%s</text>' % (pad, y, font, t))
@@ -268,11 +270,27 @@ def sl_strip(cut, width):
     return [(ax-uy*h, ay+ux*h), (bx-uy*h, by+ux*h), (bx+uy*h, by-ux*h), (ax+uy*h, ay-ux*h)]
 
 
+def _overlap(a, b):
+    """True when two convex polygons overlap (separating axis test)."""
+    for poly in (a, b):
+        for i in range(len(poly)):
+            (x1, y1), (x2, y2) = poly[i-1], poly[i]
+            nx, ny = y1-y2, x2-x1
+            pa = [nx*x + ny*y for x, y in a]
+            pb = [nx*x + ny*y for x, y in b]
+            if max(pa) <= min(pb) + 1e-9 or max(pb) <= min(pa) + 1e-9:
+                return False
+    return True
+
+
+PAD = .4     # length of the solder pad zone at each end of a strip piece (layout units, cm in Fusion)
+
+
 def pad_points(led):
-    """(in, out) centres of the pad ends of a strip piece."""
+    """(in, out) centres of the solder pad zones at both ends of a strip piece."""
     x, y, width, length, angle = led
     a = math.radians(angle)
-    d = length/2 - min(width, length)*.15
+    d = length/2 - PAD/2 + .05
     return (x - math.cos(a)*d, y - math.sin(a)*d), (x + math.cos(a)*d, y + math.sin(a)*d)
 
 
@@ -282,8 +300,8 @@ def plan_board(shapes, gap, margin, radius, hole, piece_width, piece_length, led
 
     Each shard gets one LED: a piece of strip with one 5050 LED sits in a recess in the back, the LED
     shines through a square hole into the shard chamber. Wire channels in the back run from the out-pads
-    of one piece to the in-pads of the next (as wide as the strip, so the three wires lie side by side);
-    pieces are turned along that run.
+    of one piece to the in-pads of the next; at both ends of every piece a pad pocket as wide as the strip
+    and as deep as the channels leaves room for the solder joints. Pieces are turned along the wire run.
     Returns (plan dict, list of (shape, shard) whose chamber has no room for the LED hole)."""
     box = board_box([s[0] for s in shapes], margin)
     rings = outline_rings([s[0] for s in shapes], margin) if outline else None
@@ -301,14 +319,22 @@ def plan_board(shapes, gap, margin, radius, hole, piece_width, piece_length, led
         if prev is None:
             prev = feed_end_outline(rings, (x, y), channel_width) if rings else feed_end(box, (x, y))
         nxt = centres[i+1] if i+1 < len(centres) else (2*x - prev[0], 2*y - prev[1])
-        angle = math.degrees(math.atan2(nxt[1] - prev[1], nxt[0] - prev[0]))     # along the wire run
-        led = (x, y, piece_width, piece_length, angle)
+        run = math.degrees(math.atan2(nxt[1] - prev[1], nxt[0] - prev[0]))     # along the wire run
+        placed = [rect_corners(*l) for l in leds]
+        ahead = [rect_corners(cx, cy, piece_width, piece_length, run) for cx, cy in centres[i+1:i+4]]
+        for turn in (0, 25, -25, 50, -50, 75, -75, 90):     # turn away from neighbouring pieces
+            led = (x, y, piece_width, piece_length, run + turn)
+            mine = rect_corners(*led)
+            if not any(_overlap(mine, o) for o in placed + ahead):
+                break
+        else:
+            led = (x, y, piece_width, piece_length, run)
         a, b = pad_points(led)
         leds.append(led)
         channels.append((prev, a))
         prev = b
     plan = dict(outline=rings, box=box, radius=radius, shapes=[(s[0], s[2]) for s in shapes], leds=leds, channels=channels,
-                hole=hole, recess=recess, gap=gap, clearance=clearance, pocket=pocket, channel_width=channel_width,
+                hole=hole, recess=recess, pad=PAD, gap=gap, clearance=clearance, pocket=pocket, channel_width=channel_width,
                 channel_depth=channel_depth)
     return plan, missing
 

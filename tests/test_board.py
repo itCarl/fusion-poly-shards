@@ -33,7 +33,7 @@ def check():
         results = sl.layout_all(regions, cfg)
         shapes = [(r, s, c) for r, (s, c) in zip(regions, results)]
         plan, missing = bl.plan_board(shapes, GAP, margin=10, radius=8, hole=HOLE, piece_width=PIECE_W, piece_length=PIECE_L,
-                                      led_margin=WALL, clearance=.2, pocket=1.5, recess=1, channel_width=PIECE_W, channel_depth=2.5,
+                                      led_margin=WALL, clearance=.2, pocket=1.5, recess=1, channel_width=4, channel_depth=3,
                                       outline=pattern == 'shatter')
         # every LED hole lies inside the chamber of a real shard (shard minus half gap and wall)
         real = [p for (outer, holes), (_, cuts) in zip(letters, results) for p in cut_result(outer, holes, cuts, GAP)]
@@ -46,7 +46,7 @@ def check():
         chans = plan['channels']
         assert len(chans) == len(plan['leds'])
         board = Polygon(plan['outline'][0]) if plan['outline'] else Polygon([(x, y) for x in plan['box'][0::2] for y in plan['box'][1::2]]).convex_hull
-        assert board.exterior.distance(Polygon(bl.rect_corners(chans[0][0][0], chans[0][0][1], .01, .01, 0))) < PIECE_W+.01, 'feed not at edge'
+        assert board.exterior.distance(Polygon(bl.rect_corners(chans[0][0][0], chans[0][0][1], .01, .01, 0))) < 4.01, 'feed not at edge'
         for i, led in enumerate(plan['leds']):
             a, b = bl.pad_points(led)
             assert chans[i][1] == a and (i+1 == len(chans) or chans[i+1][0] == b), (pattern, 'channel does not meet the pads', i)

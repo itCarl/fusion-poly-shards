@@ -25,10 +25,10 @@ DEFAULTS = {
     'angle_a': '62 deg', 'angle_b': '-35 deg', 'growth': 50, 'skip_counters': True, 'preview': True,
     'output': builder.CHAMBER, 'height': '15 mm', 'wall': '1.6 mm', 'front': '1 mm', 'open': 'Back',
     'board': builder.NO_BOARD, 'board_shape': builder.RECTANGLE, 'margin': '10 mm', 'radius': '8 mm', 'thickness': '7 mm', 'pocket': '1.5 mm', 'clearance': '0.2 mm',
-    'hole': '6 mm', 'piece_width': '10.5 mm', 'piece_length': '17 mm', 'recess': '1 mm', 'channel_depth': '3 mm',
+    'hole': '6 mm', 'piece_width': '10.5 mm', 'piece_length': '17 mm', 'recess': '1 mm', 'channel_width': '4 mm', 'channel_depth': '3 mm',
 }
 BOARD_KEYS = ('margin', 'radius', 'thickness', 'pocket', 'clearance', 'hole', 'piece_width', 'piece_length', 'recess',
-              'channel_depth')
+              'channel_width', 'channel_depth')
 
 app = adsk.core.Application.get()
 handlers = []       # command definition handlers, live as long as the add-in
@@ -102,6 +102,10 @@ def created(args):
         parent.addBoolValueInput(key, name, True, '', s[key]).tooltip = tip
 
     dropdown(t1, 'pattern', 'Pattern', PATTERNS)
+    k = t1.addSelectionInput('whole', 'Keep whole', 'Shapes that stay one piece: no cuts, but still a chamber with an LED. Optional.')
+    k.addSelectionFilter('Profiles')
+    k.addSelectionFilter('PlanarFaces')
+    k.setSelectionLimits(0, 0)
     value(t1, 'size', 'Shard size', 'Typical edge length of a shard. Larger = fewer shards and less wiring.')
     b = t1.addBoolValueInput('suggest', 'Suggest size', False, '', False)
     b.text = 'From selection'
@@ -147,8 +151,9 @@ def created(args):
     value(t3, 'piece_width', 'Strip piece width', 'One piece of LED strip with one LED sits in a recess in the back. Strip width plus a little.')
     value(t3, 'piece_length', 'Strip piece length', 'Length of one cut piece (60 LEDs/m: 16.7 mm) plus a little.')
     value(t3, 'recess', 'Strip recess depth', 'Depth of the strip piece recess in the back.')
-    value(t3, 'channel_depth', 'Channel depth', 'Wire channels in the back run from pads to pads and to the board edge, as wide as the '
-          'strip so the three wires lie side by side. Deep enough for the wires and solder joints.')
+    value(t3, 'channel_width', 'Channel width', 'Wire channels in the back, from the pads of one strip piece to the next and to the board edge.')
+    value(t3, 'channel_depth', 'Channel depth', 'Depth of the wire channels and of the solder pad pockets (full strip width at both ends '
+          'of every piece). Deep enough for wires and solder joints.')
 
     show_inputs(inputs)
     on(cmd.inputChanged, adsk.core.InputChangedEventHandler, changed, cmd_handlers)
@@ -269,9 +274,12 @@ def layout_for(inputs, cfg, bs):
     """Computed items; cached so that Create uses exactly the previewed layout."""
     shapes = selected(inputs)
     center = selected(inputs, 'center') if cfg.pattern in ('burst', 'shatter') else []
-    key = (repr(cfg), bs.skip_counters, tuple(e.entityToken for e in shapes), tuple(e.entityToken for e in center))
+    whole = {builder.entity_key(e) for e in selected(inputs, 'whole')}
+    key = (repr(cfg), bs.skip_counters, tuple(e.entityToken for e in shapes), tuple(e.entityToken for e in center), tuple(sorted(whole)))
     if cache['key'] != key:
         items = builder.read_items(shapes, bs.skip_counters)
+        for it in items:
+            it.whole = builder.entity_key(it.entity) in whole
         if cfg.pattern in ('burst', 'shatter'):
             point = None
             if center:

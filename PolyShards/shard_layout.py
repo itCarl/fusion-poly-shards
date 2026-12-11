@@ -557,3 +557,23 @@ def interior_point(ring):
     xs.sort()
     w, x = max((xs[i+1]-xs[i], (xs[i+1]+xs[i])/2) for i in range(0, len(xs)-1, 2))
     return x, y
+
+
+def region_point(rings):
+    """A point safely inside a region with holes: middle of the widest span over a few scan lines."""
+    ys = sorted(p[1] for p in rings[0])
+    best = None
+    for f in (.4931, .3, .7, .2, .8, .6, .4):
+        y = ys[0] + (ys[-1]-ys[0])*f
+        xs = []
+        for r in rings:
+            for i in range(len(r)):
+                x1, y1 = r[i-1][:2]
+                x2, y2 = r[i][:2]
+                if (y1 > y) != (y2 > y):
+                    xs.append((x2-x1)*(y-y1)/(y2-y1) + x1)
+        xs.sort()
+        for i in range(0, len(xs)-1, 2):
+            if best is None or xs[i+1]-xs[i] > best[0]:
+                best = (xs[i+1]-xs[i], (xs[i+1]+xs[i])/2, y)
+    return best[1], best[2]
